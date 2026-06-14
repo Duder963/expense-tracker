@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpendView</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Sidebar ── -->
+  <aside id="sidebar">
+    <div class="logo">
+      <span class="logo-icon">💸</span>
+      <span class="logo-text">SpendView</span>
+    </div>
+    <nav>
+      <a href="#" class="nav-item active" data-view="dashboard"><span class="nav-icon">📊</span> Dashboard</a>
+      <a href="#" class="nav-item" data-view="categories"><span class="nav-icon">🗂️</span> Categories</a>
+      <a href="#" class="nav-item" data-view="transactions"><span class="nav-icon">📋</span> Transactions</a>
+      <a href="#" class="nav-item" data-view="weekly"><span class="nav-icon">📅</span> Weekly</a>
+    </nav>
+    <div class="sidebar-footer">
+      <button id="upload-btn" class="upload-button">+ Import CSV</button>
+      <input type="file" id="csv-input" accept=".csv" multiple hidden />
+      <button id="backup-load-btn" class="backup-btn">Load Backup</button>
+      <input type="file" id="backup-input" accept=".json" hidden />
+      <div id="upload-status"></div>
+    </div>
+  </aside>
+
+  <!-- ── Main ── -->
+  <main id="main">
+    <header id="topbar">
+      <div class="topbar-left">
+        <h1 id="view-title">Dashboard</h1>
+      </div>
+      <div class="topbar-right">
+        <div class="filter-group">
+          <label>From</label>
+          <input type="date" id="filter-start" />
+          <label>To</label>
+          <input type="date" id="filter-end" />
+          <button id="filter-apply" class="btn-primary">Apply</button>
+          <button id="filter-reset" class="btn-ghost">Reset</button>
+        </div>
+        <div class="export-dropdown">
+          <button id="export-btn" class="btn-ghost">Export ▾</button>
+          <div id="export-menu" class="export-menu hidden">
+            <button class="export-item" data-format="json">💾 Save Backup (JSON)</button>
+            <button class="export-item" data-format="csv">📊 Export CSV</button>
+            <button class="export-item" data-format="tsv">📋 Export TSV</button>
+            <div class="export-divider"></div>
+            <button class="export-item" data-format="print">🖨️ Print / PDF</button>
+            <div class="export-divider"></div>
+            <button class="export-item danger" data-format="remap">🗺️ Re-map Columns</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Dashboard -->
+    <div id="view-dashboard" class="view active">
+      <div class="stats-row">
+        <div class="stat-card" style="--accent:#6366f1">
+          <div class="stat-label">Total Spent</div>
+          <div class="stat-value" id="stat-total">$0.00</div>
+          <div class="stat-sub" id="stat-period">All time</div>
+        </div>
+        <div class="stat-card" style="--accent:#ec4899">
+          <div class="stat-label">Avg / Month</div>
+          <div class="stat-value" id="stat-avg-month">$0.00</div>
+          <div class="stat-sub">Monthly average</div>
+        </div>
+        <div class="stat-card" style="--accent:#f59e0b">
+          <div class="stat-label">Top Category</div>
+          <div class="stat-value" id="stat-top-cat">—</div>
+          <div class="stat-sub" id="stat-top-cat-amt">—</div>
+        </div>
+        <div class="stat-card" style="--accent:#10b981">
+          <div class="stat-label">Transactions</div>
+          <div class="stat-value" id="stat-count">0</div>
+          <div class="stat-sub">In period</div>
+        </div>
+      </div>
+      <div class="charts-row">
+        <div class="chart-card wide">
+          <div class="chart-header">
+            <h2>Monthly Spending</h2>
+            <div class="chart-toggle">
+              <button class="toggle-btn active" data-chart-type="bar">Bar</button>
+              <button class="toggle-btn" data-chart-type="line">Line</button>
+            </div>
+          </div>
+          <canvas id="monthly-chart"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h2>By Category</h2></div>
+          <canvas id="category-chart"></canvas>
+        </div>
+      </div>
+      <div class="chart-card full">
+        <div class="chart-header"><h2>Category Breakdown by Month</h2></div>
+        <canvas id="stacked-chart"></canvas>
+      </div>
+    </div>
+
+    <!-- Categories -->
+    <div id="view-categories" class="view">
+      <div id="cat-breakdown-grid" class="cat-breakdown-grid"></div>
+      <div class="chart-card full" id="cat-trend-wrap" style="margin-top:16px;display:none">
+        <div class="chart-header">
+          <h2 id="cat-trend-title">Monthly Trend</h2>
+          <button id="cat-deselect" class="btn-ghost" style="font-size:12px">✕ Clear</button>
+        </div>
+        <canvas id="cat-trend-chart"></canvas>
+      </div>
+      <div id="cat-breakdown-txs" class="cat-breakdown-txs"></div>
+    </div>
+
+    <!-- Transactions -->
+    <div id="view-transactions" class="view">
+      <div class="transactions-header">
+        <div class="search-row">
+          <input type="text" id="tx-search" placeholder="Search description or note…" class="search-input" />
+          <select id="tx-cat-filter" class="select-input"><option value="">All Categories</option></select>
+          <select id="tx-sort" class="select-input">
+            <option value="date-desc">Date (newest)</option>
+            <option value="date-asc">Date (oldest)</option>
+            <option value="amount-desc">Amount (highest)</option>
+            <option value="amount-asc">Amount (lowest)</option>
+          </select>
+        </div>
+      </div>
+      <div id="transactions-table-wrap">
+        <table id="transactions-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Category</th>
+              <th>Note</th>
+              <th class="text-right">Amount</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tx-body"></tbody>
+        </table>
+        <div id="tx-empty" class="empty-state" style="display:none">
+          <div class="empty-icon">📭</div>
+          <p>No transactions found. Import a CSV to get started.</p>
+        </div>
+        <div class="pagination-row">
+          <button id="tx-prev" class="btn-ghost">← Prev</button>
+          <span id="tx-page-info">Page 1</span>
+          <button id="tx-next" class="btn-ghost">Next →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Weekly -->
+    <div id="view-weekly" class="view">
+      <div class="weekly-controls">
+        <button id="week-prev" class="btn-ghost">← Prev</button>
+        <h2 id="week-label">This Week</h2>
+        <button id="week-next" class="btn-ghost">Next →</button>
+      </div>
+      <div class="charts-row">
+        <div class="chart-card wide">
+          <div class="chart-header"><h2>Daily Spending</h2></div>
+          <canvas id="weekly-bar-chart"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h2>Category Split</h2></div>
+          <canvas id="weekly-pie-chart"></canvas>
+        </div>
+      </div>
+      <div class="weekly-stats" id="weekly-stats-grid"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ── Edit Modal ── -->
+<div id="modal-overlay" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Edit Transaction</h3>
+      <button id="modal-close" class="modal-close">×</button>
+    </div>
+    <div class="modal-body">
+      <p id="modal-desc" class="modal-desc"></p>
+      <label>Category</label>
+      <select id="modal-cat-select" class="select-input full-width"></select>
+      <div id="modal-custom-row" style="margin-top:12px">
+        <label>Custom category name</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="modal-custom-cat" class="search-input" style="flex:1" placeholder="Type to create a new category…" />
+          <input type="color" id="modal-custom-color" value="#6366f1" title="Pick a color" style="width:36px;height:34px;border-radius:6px;border:1px solid var(--border);cursor:pointer;padding:2px;background:var(--bg3)" />
+        </div>
+      </div>
+      <div style="margin-top:16px">
+        <label>Note <span style="text-transform:none;font-size:11px;color:var(--text-muted)">(optional)</span></label>
+        <textarea id="modal-note" class="search-input full-width" rows="3" placeholder="Add a personal note…" style="resize:vertical;line-height:1.5"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="modal-cancel" class="btn-ghost">Cancel</button>
+      <button id="modal-save" class="btn-primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Column Mapper Modal ── -->
+<div id="col-map-overlay" class="modal-overlay hidden">
+  <div class="modal" style="width:520px">
+    <div class="modal-header">
+      <h3>🗺️ Map Your CSV Columns</h3>
+    </div>
+    <div class="modal-body">
+      <p style="color:var(--text-muted);font-size:13px;margin-bottom:16px">
+        We auto-detected the best match for each field. Adjust if anything looks wrong — this is saved for future imports.
+      </p>
+      <div class="col-map-grid" id="col-map-grid"></div>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between">
+      <button id="cm-cancel" class="btn-ghost">Cancel</button>
+      <button id="cm-save" class="btn-primary">Save & Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
